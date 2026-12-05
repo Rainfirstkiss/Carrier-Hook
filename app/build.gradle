@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace 'com.example.carrierhook'
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId "com.example.carrierhook"
         minSdk 26
-        targetSdk 34
+        targetSdk 35
         versionCode 3
-        versionName "1.2"
+        versionName "1.3"
     }
 
     buildTypes {
@@ -43,12 +43,14 @@ dependencies {
     compileOnly 'de.robv.android.xposed:api:82'
     
     // 
-    implementation platform('androidx.compose:compose-bom:2024.02.00') 
+    implementation platform('androidx.compose:compose-bom:2024.09.00') 
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.ui:ui-graphics'
     implementation 'androidx.compose.ui:ui-tooling-preview'
     implementation 'androidx.compose.material3:material3'
-    implementation 'androidx.activity:activity-compose:1.8.0'
+    implementation 'androidx.activity:activity-compose:1.9.0'
     // 液态玻璃核心库
     implementation("io.github.kyant0:backdrop-android:2.0.1")
+}
+implementation 'org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable:2.0.21'
 }
