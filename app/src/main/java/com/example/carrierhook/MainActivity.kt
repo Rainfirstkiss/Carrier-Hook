@@ -23,7 +23,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -34,12 +33,13 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-// 🔥 引入 Kyant0 玻璃库的相关类
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.layerBackdrop
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -64,7 +64,7 @@ fun CarrierHookApp() {
 
     val bgColor = Color(0xFFF5F3EF)
     
-    // 🔥 创建玻璃背景捕获器
+    
     val backdrop = rememberLayerBackdrop(
         onDraw = {
             drawRect(bgColor)
@@ -75,7 +75,7 @@ fun CarrierHookApp() {
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
-            // 🔥 将整个页面作为玻璃折射的源
+            
             .layerBackdrop(backdrop)
     ) {
         if (selectedTab == 0) {
@@ -84,9 +84,8 @@ fun CarrierHookApp() {
             AboutScreen()
         }
 
-        // 底部导航栏
         LiquidGlassBottomNav(
-            backdrop = backdrop, // 🔥 传入 backdrop
+            backdrop = backdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 32.dp),
@@ -186,7 +185,6 @@ fun AboutScreen() {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Rainfirstkiss/CarrierChanger")))
                 } catch (e: Exception) { }
             }
-            // 注意：为了防报错，把 HorizontalDivider 改成了兼容性更好的 Divider
             Divider(modifier = Modifier.padding(vertical = 8.dp), color = Color.LightGray.copy(alpha = 0.5f))
             
             AboutItem("酷安主页", "37056523 · 作者主页") {
@@ -248,15 +246,14 @@ fun CustomInputField(placeholder: String, value: String, onValueChange: (String)
     )
 }
 
-// 🔥 终极版液态玻璃底栏（支持滑动、折射、跟随手势）
+
 @Composable
 fun LiquidGlassBottomNav(
-    backdrop: com.kyant.backdrop.Backdrop, // 接收背景源
+    backdrop: Backdrop,
     modifier: Modifier = Modifier,
     selectedTab: Int,
     onTabSelected: (Int) -> Unit
 ) {
-    // 只保留两个选项
     val items = listOf(
         "首页" to Icons.Outlined.Home,
         "关于" to Icons.Outlined.Info
@@ -269,7 +266,6 @@ fun LiquidGlassBottomNav(
     var tabWidthPx by remember { mutableFloatStateOf(0f) }
     val pillShape = RoundedCornerShape(40.dp)
 
-    // 同步点击切换时的动画
     LaunchedEffect(selectedTab) {
         dragOffset.animateTo(selectedTab.toFloat())
     }
@@ -282,7 +278,7 @@ fun LiquidGlassBottomNav(
                 tabWidthPx = layoutCoordinates.size.width.toFloat() / tabsCount
             }
     ) {
-        // 1. 底层：导航栏底盘 (半透明磨砂)
+        
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -304,7 +300,7 @@ fun LiquidGlassBottomNav(
                 )
         )
 
-        // 2. 中层：滑动的液态玻璃 (核心特效)
+        
         if (tabWidthPx > 0f) {
             Box(
                 modifier = Modifier
@@ -314,24 +310,24 @@ fun LiquidGlassBottomNav(
                         translationX = dragOffset.value * tabWidthPx
                     }
                     .clip(pillShape)
-                    // 应用玻璃折射、模糊、增亮
+                    
                     .drawBackdrop(
                         backdrop = backdrop,
                         shape = { pillShape },
                         effects = {
-                            blur(16.dp.toPx())
-                            lens(
-                                refractionHeight = 20.dp.toPx(), 
+                            blur(16.dp.toPx()) 
+                            lens( 
+                                refractionHeight = 20.dp.toPx(),
                                 refractionAmount = 30.dp.toPx()
                             )
-                            vibrancy()
+                            vibrancy() 
                         }
                     )
-                    .background(Color.White.copy(alpha = 0.1f)) // 极淡的底色
+                    .background(Color.White.copy(alpha = 0.1f))
             )
         }
 
-        // 3. 顶层：文字和图标 (清晰可见)
+        
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -359,17 +355,10 @@ fun LiquidGlassBottomNav(
                 val title = item.first
                 val icon = item.second
 
-                // 文字缩放动画
-                val scale by animateFloatAsState(
-                    targetValue = if (isSelected) 1f else 0.95f, 
-                    label = "scale"
-                )
-
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .scale(scale)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
