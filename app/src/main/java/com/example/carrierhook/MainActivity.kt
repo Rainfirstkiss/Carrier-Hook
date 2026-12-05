@@ -31,7 +31,7 @@ class MainActivity : Activity() {
         root.addView(homeView)
         root.addView(aboutView)
 
-        // 底部导航栏容器（高度按建议 64dp）
+        // 底部导航栏容器
         val navContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -43,7 +43,7 @@ class MainActivity : Activity() {
             }
         }
 
-        // 导航栏按钮（默认首页选中）
+        // 导航栏按钮
         navHome = createNavItem("首页", android.R.drawable.ic_menu_myplaces)
         navHome.setOnClickListener { switchTab(0) }
         
@@ -66,7 +66,7 @@ class MainActivity : Activity() {
         homeView.visibility = if (homeSelected) View.VISIBLE else View.GONE
         aboutView.visibility = if (homeSelected) View.GONE else View.VISIBLE
 
-        // 采纳 GPT 建议：切换背景的同时切换图标和文字颜色
+        //切换背景的同时切换图标和文字颜色
         updateNavItem(navHome, homeSelected)
         updateNavItem(navAbout, !homeSelected)
     }
@@ -122,7 +122,7 @@ class MainActivity : Activity() {
 
         val sp = getSharedPreferences("config", Context.MODE_PRIVATE)
         
-        // 输入框（采纳建议：高度 58dp，单行，字号 16）
+        // 输入框
         val et1 = EditText(this@MainActivity).apply {
             hint = "输入卡1文字"
             setText(sp.getString("custom_name_1", ""))
