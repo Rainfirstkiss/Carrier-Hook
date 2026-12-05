@@ -5,14 +5,24 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.*
 
 class MainActivity : Activity() {
@@ -26,6 +36,15 @@ class MainActivity : Activity() {
     private lateinit var navAbout: LinearLayout
 
     private var density = 1f
+    private var selectedIndex = 0
+
+    private var dragging = false
+    private var downRawX = 0f
+    private var startTranslationX = 0f
+    private var activeItem = 0
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var longPressRunnable: Runnable? = null
 
     private val cream = Color.parseColor("#F5F3EF")
     private val blue = Color.parseColor("#438FE5")
@@ -40,7 +59,6 @@ class MainActivity : Activity() {
 
         density = resources.displayMetrics.density
 
-        // 键盘弹出时不调整页面
         window.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
         )
@@ -65,86 +83,17 @@ class MainActivity : Activity() {
         root.addView(homeView)
         root.addView(aboutView)
 
-        // 底部导航栏
-        navContainer = FrameLayout(this).apply {
-            background = rounded(
-                Color.parseColor("#F7FFFFFF"),
-                40,
-                Color.parseColor("#E5E5E5")
-            )
-
-            elevation = dp(15).toFloat()
-
-            layoutParams = FrameLayout.LayoutParams(
-                dp(240),
-                dp(62)
-            ).apply {
-                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(28)
-            }
-        }
-
-        // 导航滑动背景
-        navIndicator = View(this).apply {
-            background = rounded(
-                Color.parseColor("#DCE2E9"),
-                40
-            )
-        }
-
-        navContainer.addView(navIndicator)
-
-        navHome = createNavItem(
-            "首页",
-            android.R.drawable.ic_menu_view,
-            true
-        )
-
-        navAbout = createNavItem(
-            "关于",
-            android.R.drawable.ic_dialog_info,
-            false
-        )
-
-        val navItems = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-
-        navItems.addView(
-            navHome,
-            LinearLayout.LayoutParams(0, -1, 1f)
-        )
-
-        navItems.addView(
-            navAbout,
-            LinearLayout.LayoutParams(0, -1, 1f)
-        )
-
-        navContainer.addView(navItems)
-
-        navHome.setOnClickListener {
-            switchTab(0)
-        }
-
-        navAbout.setOnClickListener {
-            switchTab(1)
-        }
+        createNavigation()
 
         root.addView(navContainer)
 
         setContentView(root)
-
-        navContainer.post {
-            navIndicator.layoutParams = FrameLayout.LayoutParams(
-                navContainer.width / 2,
-                navContainer.height
-            )
-            navIndicator.requestLayout()
-        }
     }
 
-    // 圆角背景
+    // =====================================
+    // 玻璃背景
+    // =====================================
+
     private fun rounded(
         color: Int,
         radius: Int,
@@ -161,35 +110,244 @@ class MainActivity : Activity() {
         }
     }
 
-    // 切换页面
-    private fun switchTab(index: Int) {
+    private fun glassBackground(
+        radius: Int = 30
+    ): GradientDrawable {
 
-        homeView.visibility =
-            if (index == 0) View.VISIBLE else View.GONE
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.argb(238, 255, 255, 255),
+                Color.argb(195, 247, 250, 255),
+                Color.argb(220, 255, 255, 255)
+            )
+        ).apply {
 
-        aboutView.visibility =
-            if (index == 1) View.VISIBLE else View.GONE
+            cornerRadius = dp(radius).toFloat()
 
-        val targetX = if (index == 0) {
-            0f
-        } else {
-            (navContainer.width / 2).toFloat()
+            setStroke(
+                dp(1),
+                Color.argb(225, 255, 255, 255)
+            )
         }
-
-        navIndicator.animate()
-            .translationX(targetX)
-            .setDuration(250)
-            .start()
-
-        updateNavItem(navHome, index == 0)
-        updateNavItem(navAbout, index == 1)
     }
 
+    private fun glassCardBackground(): GradientDrawable {
+
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.argb(235, 255, 255, 255),
+                Color.argb(205, 249, 251, 255),
+                Color.argb(225, 255, 255, 255)
+            )
+        ).apply {
+
+            cornerRadius = dp(25).toFloat()
+
+            setStroke(
+                dp(1),
+                Color.argb(210, 255, 255, 255)
+            )
+        }
+    }
+
+    private fun indicatorBackground(): GradientDrawable {
+
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.argb(245, 255, 255, 255),
+                Color.argb(205, 229, 241, 255),
+                Color.argb(225, 245, 250, 255)
+            )
+        ).apply {
+
+            cornerRadius = dp(35).toFloat()
+
+            setStroke(
+                dp(1),
+                Color.argb(245, 255, 255, 255)
+            )
+        }
+    }
+
+    // =====================================
+    // 自定义首页房子图标
+    // =====================================
+
+    private class HouseDrawable(
+        private var iconColor: Int
+    ) : Drawable() {
+
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.2f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        override fun draw(canvas: Canvas) {
+
+            val w = bounds.width().toFloat()
+            val h = bounds.height().toFloat()
+
+            val left = bounds.left.toFloat()
+            val top = bounds.top.toFloat()
+
+            canvas.save()
+            canvas.translate(left, top)
+
+            paint.color = iconColor
+
+            val roof = Path().apply {
+                moveTo(w * 0.12f, h * 0.47f)
+                lineTo(w * 0.5f, h * 0.13f)
+                lineTo(w * 0.88f, h * 0.47f)
+            }
+
+            canvas.drawPath(roof, paint)
+
+            val body = Path().apply {
+                moveTo(w * 0.23f, h * 0.40f)
+                lineTo(w * 0.23f, h * 0.88f)
+                lineTo(w * 0.77f, h * 0.88f)
+                lineTo(w * 0.77f, h * 0.40f)
+            }
+
+            canvas.drawPath(body, paint)
+
+            canvas.drawLine(
+                w * 0.43f,
+                h * 0.88f,
+                w * 0.43f,
+                h * 0.62f,
+                paint
+            )
+
+            canvas.drawLine(
+                w * 0.43f,
+                h * 0.62f,
+                w * 0.57f,
+                h * 0.62f,
+                paint
+            )
+
+            canvas.drawLine(
+                w * 0.57f,
+                h * 0.62f,
+                w * 0.57f,
+                h * 0.88f,
+                paint
+            )
+
+            canvas.restore()
+        }
+
+        fun setIconColor(color: Int) {
+            iconColor = color
+            invalidateSelf()
+        }
+
+        override fun setAlpha(alpha: Int) {
+            paint.alpha = alpha
+            invalidateSelf()
+        }
+
+        override fun setColorFilter(
+            colorFilter: android.graphics.ColorFilter?
+        ) {
+            paint.colorFilter = colorFilter
+            invalidateSelf()
+        }
+
+        @Deprecated("Deprecated in Android")
+        override fun getOpacity(): Int {
+            return PixelFormat.TRANSLUCENT
+        }
+    }
+
+    // =====================================
+    // 创建导航栏
+    // =====================================
+
+    private fun createNavigation() {
+
+        navContainer = FrameLayout(this).apply {
+
+            background = glassBackground(40)
+
+            elevation = dp(18).toFloat()
+
+            clipChildren = false
+            clipToPadding = false
+
+            layoutParams = FrameLayout.LayoutParams(
+                dp(240),
+                dp(68)
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(28)
+            }
+        }
+
+        // 滑动玻璃胶囊
+        navIndicator = View(this).apply {
+
+            background = indicatorBackground()
+
+            elevation = dp(2).toFloat()
+        }
+
+        navContainer.addView(navIndicator)
+
+        // 两个导航项目
+        val navItems = LinearLayout(this).apply {
+
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        navHome = createNavItem("首页", true)
+        navAbout = createNavItem("关于", false)
+
+        navItems.addView(
+            navHome,
+            LinearLayout.LayoutParams(0, -1, 1f)
+        )
+
+        navItems.addView(
+            navAbout,
+            LinearLayout.LayoutParams(0, -1, 1f)
+        )
+
+        navContainer.addView(navItems)
+
+        // 设置选中胶囊大小
+        navContainer.post {
+
+            navIndicator.layoutParams =
+                FrameLayout.LayoutParams(
+                    navContainer.width / 2,
+                    navContainer.height
+                )
+
+            navIndicator.requestLayout()
+            navIndicator.translationX = 0f
+        }
+
+        // 安装长按拖动事件
+        installDragListener(navHome, 0)
+        installDragListener(navAbout, 1)
+    }
+
+    // =====================================
     // 创建导航项目
+    // =====================================
+
     private fun createNavItem(
-        text: String,
-        iconRes: Int,
-        isSelected: Boolean
+        title: String,
+        selected: Boolean
     ): LinearLayout {
 
         return LinearLayout(this).apply {
@@ -197,37 +355,221 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
 
-            addView(
-                ImageView(this@MainActivity).apply {
-                    setImageResource(iconRes)
+            isClickable = true
+            isFocusable = true
+
+            val icon = ImageView(this@MainActivity).apply {
+
+                if (title == "首页") {
+
+                    setImageDrawable(
+                        HouseDrawable(
+                            if (selected) blue else gray
+                        )
+                    )
+
+                } else {
+
+                    setImageResource(
+                        android.R.drawable.ic_dialog_info
+                    )
 
                     setColorFilter(
-                        if (isSelected) blue else gray
-                    )
-
-                    layoutParams = LinearLayout.LayoutParams(
-                        dp(22),
-                        dp(22)
+                        if (selected) blue else gray
                     )
                 }
-            )
 
-            addView(
-                TextView(this@MainActivity).apply {
-                    this.text = text
-                    textSize = 12f
+                layoutParams = LinearLayout.LayoutParams(
+                    dp(23),
+                    dp(23)
+                )
+            }
 
-                    setTextColor(
-                        if (isSelected) blue else Color.BLACK
-                    )
+            val label = TextView(this@MainActivity).apply {
 
-                    setPadding(0, dp(3), 0, 0)
-                }
-            )
+                text = title
+                textSize = 12f
+
+                setTextColor(
+                    if (selected) blue else gray
+                )
+
+                gravity = Gravity.CENTER
+
+                setPadding(
+                    0,
+                    dp(3),
+                    0,
+                    0
+                )
+            }
+
+            addView(icon)
+            addView(label)
         }
     }
 
-    // 更新导航颜色
+    // =====================================
+    // 长按左右拖动
+    // =====================================
+
+    private fun installDragListener(
+        item: View,
+        itemIndex: Int
+    ) {
+
+        item.setOnTouchListener { _, event ->
+
+            when (event.action) {
+
+                MotionEvent.ACTION_DOWN -> {
+
+                    activeItem = itemIndex
+                    dragging = false
+
+                    downRawX = event.rawX
+
+                    startTranslationX =
+                        navIndicator.translationX
+
+                    longPressRunnable?.let {
+                        handler.removeCallbacks(it)
+                    }
+
+                    longPressRunnable = Runnable {
+
+                        dragging = true
+
+                        navIndicator.animate()
+                            .scaleX(1.035f)
+                            .scaleY(1.06f)
+                            .alpha(0.94f)
+                            .setDuration(150)
+                            .start()
+                    }
+
+                    handler.postDelayed(
+                        longPressRunnable!!,
+                        ViewConfiguration.getLongPressTimeout().toLong()
+                    )
+
+                    true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+
+                    if (dragging) {
+
+                        val difference =
+                            event.rawX - downRawX
+
+                        val maxX = (
+                            navContainer.width -
+                            navIndicator.width
+                        ).toFloat()
+
+                        val newX = (
+                            startTranslationX + difference
+                        ).coerceIn(0f, maxX)
+
+                        navIndicator.translationX = newX
+                    }
+
+                    true
+                }
+
+                MotionEvent.ACTION_UP -> {
+
+                    longPressRunnable?.let {
+                        handler.removeCallbacks(it)
+                    }
+
+                    if (dragging) {
+
+                        val center =
+                            navIndicator.translationX +
+                            navIndicator.width / 2f
+
+                        val targetIndex =
+                            if (center >= navContainer.width / 2f) {
+                                1
+                            } else {
+                                0
+                            }
+
+                        dragging = false
+
+                        navIndicator.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .alpha(1f)
+                            .setDuration(180)
+                            .start()
+
+                        switchTab(targetIndex)
+
+                    } else {
+
+                        switchTab(activeItem)
+                    }
+
+                    true
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+
+                    longPressRunnable?.let {
+                        handler.removeCallbacks(it)
+                    }
+
+                    dragging = false
+
+                    switchTab(selectedIndex)
+
+                    true
+                }
+
+                else -> true
+            }
+        }
+    }
+
+    // =====================================
+    // 页面切换
+    // =====================================
+
+    private fun switchTab(index: Int) {
+
+        selectedIndex = index
+
+        homeView.visibility =
+            if (index == 0) View.VISIBLE else View.GONE
+
+        aboutView.visibility =
+            if (index == 1) View.VISIBLE else View.GONE
+
+        val targetX =
+            if (index == 0) {
+                0f
+            } else {
+                navContainer.width / 2f
+            }
+
+        navIndicator.animate()
+            .translationX(targetX)
+            .scaleX(1f)
+            .scaleY(1f)
+            .alpha(1f)
+            .setDuration(320)
+            .setInterpolator(
+                DecelerateInterpolator(1.5f)
+            )
+            .start()
+
+        updateNavItem(navHome, index == 0)
+        updateNavItem(navAbout, index == 1)
+    }
+
     private fun updateNavItem(
         item: LinearLayout,
         selected: Boolean
@@ -236,16 +578,25 @@ class MainActivity : Activity() {
         val icon = item.getChildAt(0) as ImageView
         val label = item.getChildAt(1) as TextView
 
-        icon.setColorFilter(
-            if (selected) blue else gray
-        )
+        val color = if (selected) blue else gray
 
-        label.setTextColor(
-            if (selected) blue else Color.BLACK
-        )
+        if (icon.drawable is HouseDrawable) {
+
+            (icon.drawable as HouseDrawable)
+                .setIconColor(color)
+
+        } else {
+
+            icon.setColorFilter(color)
+        }
+
+        label.setTextColor(color)
     }
 
-    // 创建统一标题
+    // =====================================
+    // 页面标题
+    // =====================================
+
     private fun createPageTitle(
         text: String,
         color: Int
@@ -276,7 +627,10 @@ class MainActivity : Activity() {
         }
     }
 
-    // 创建首页
+    // =====================================
+    // 首页
+    // =====================================
+
     private fun createHomeView(): ScrollView {
 
         val scrollView = ScrollView(this).apply {
@@ -317,79 +671,33 @@ class MainActivity : Activity() {
             Context.MODE_PRIVATE
         )
 
-        // 卡1输入框
-        val et1 = EditText(this).apply {
+        // 卡1
+        val et1 = createInput(
+            "输入卡1文字",
+            sp.getString("custom_name_1", "")
+        )
 
-            hint = "输入卡1文字"
-            textSize = 16f
-            setSingleLine(true)
-
-            setText(
-                sp.getString("custom_name_1", "")
-            )
-
-            setTextColor(Color.parseColor("#333333"))
-            setHintTextColor(gray)
-
-            background = rounded(
-                Color.WHITE,
-                20,
-                Color.parseColor("#E8E8E8")
-            )
-
-            setPadding(
-                dp(20),
-                dp(10),
-                dp(20),
-                dp(10)
-            )
-
-            gravity = Gravity.CENTER_VERTICAL
-
-            layoutParams = LinearLayout.LayoutParams(
+        et1.layoutParams =
+            LinearLayout.LayoutParams(
                 -1,
                 dp(60)
             ).apply {
                 bottomMargin = dp(18)
             }
-        }
 
-        // 卡2输入框
-        val et2 = EditText(this).apply {
+        // 卡2
+        val et2 = createInput(
+            "输入卡2文字",
+            sp.getString("custom_name_2", "")
+        )
 
-            hint = "输入卡2文字"
-            textSize = 16f
-            setSingleLine(true)
-
-            setText(
-                sp.getString("custom_name_2", "")
-            )
-
-            setTextColor(Color.parseColor("#333333"))
-            setHintTextColor(gray)
-
-            background = rounded(
-                Color.WHITE,
-                20,
-                Color.parseColor("#E8E8E8")
-            )
-
-            setPadding(
-                dp(20),
-                dp(10),
-                dp(20),
-                dp(10)
-            )
-
-            gravity = Gravity.CENTER_VERTICAL
-
-            layoutParams = LinearLayout.LayoutParams(
+        et2.layoutParams =
+            LinearLayout.LayoutParams(
                 -1,
                 dp(60)
             ).apply {
                 bottomMargin = dp(22)
             }
-        }
 
         layout.addView(et1)
         layout.addView(et2)
@@ -446,7 +754,47 @@ class MainActivity : Activity() {
         return scrollView
     }
 
-    // 创建关于页面
+    // =====================================
+    // 玻璃输入框
+    // =====================================
+
+    private fun createInput(
+        hintText: String,
+        value: String?
+    ): EditText {
+
+        return EditText(this).apply {
+
+            hint = hintText
+            textSize = 16f
+
+            setSingleLine(true)
+
+            setText(value ?: "")
+
+            setTextColor(
+                Color.parseColor("#333333")
+            )
+
+            setHintTextColor(gray)
+
+            background = glassCardBackground()
+
+            setPadding(
+                dp(20),
+                dp(10),
+                dp(20),
+                dp(10)
+            )
+
+            gravity = Gravity.CENTER_VERTICAL
+        }
+    }
+
+    // =====================================
+    // 关于页面
+    // =====================================
+
     private fun createAboutView(): ScrollView {
 
         val scrollView = ScrollView(this).apply {
@@ -482,15 +830,11 @@ class MainActivity : Activity() {
             )
         )
 
-        // 关于列表卡片
         val card = LinearLayout(this).apply {
 
             orientation = LinearLayout.VERTICAL
 
-            background = rounded(
-                Color.WHITE,
-                25
-            )
+            background = glassCardBackground()
 
             setPadding(
                 dp(18),
@@ -499,7 +843,7 @@ class MainActivity : Activity() {
                 dp(8)
             )
 
-            elevation = dp(2).toFloat()
+            elevation = dp(3).toFloat()
 
             layoutParams = LinearLayout.LayoutParams(
                 -1,
@@ -558,7 +902,10 @@ class MainActivity : Activity() {
         return scrollView
     }
 
-    // 创建关于列表项目
+    // =====================================
+    // 关于项目
+    // =====================================
+
     private fun createAboutItem(
         title: String,
         subtitle: String,
@@ -633,14 +980,17 @@ class MainActivity : Activity() {
         }
     }
 
+    // =====================================
     // 分隔线
+    // =====================================
+
     private fun addDivider(parent: LinearLayout) {
 
         parent.addView(
             View(this).apply {
 
                 setBackgroundColor(
-                    Color.parseColor("#EEEEEE")
+                    Color.argb(90, 180, 190, 205)
                 )
 
                 layoutParams = LinearLayout.LayoutParams(
@@ -651,7 +1001,10 @@ class MainActivity : Activity() {
         )
     }
 
+    // =====================================
     // 隐私政策
+    // =====================================
+
     private fun showPrivacy() {
 
         AlertDialog.Builder(this)
@@ -661,14 +1014,17 @@ class MainActivity : Activity() {
                 "1. 本应用主要用于通过 LSPosed 框架修改状态栏中的运营商显示文字。\n\n" +
                 "2. 本应用不主动收集个人身份信息。\n\n" +
                 "3. 自定义运营商文字保存在本地配置中。\n\n" +
-                "4. 本应用不会主动将上述配置上传至服务器。\n\n" +
+                "4. 关于数据收集和网络行为，请以实际发布版本的代码检查结果为准。\n\n" +
                 "5. 使用者应自行了解所使用的框架及系统环境。"
             )
             .setPositiveButton("我知道了", null)
             .show()
     }
 
+    // =====================================
     // 免责声明
+    // =====================================
+
     private fun showDisclaimer() {
 
         AlertDialog.Builder(this)
@@ -676,16 +1032,19 @@ class MainActivity : Activity() {
             .setMessage(
                 "CarrierHook 使用须知\n\n" +
                 "1. 本项目仅用于修改系统状态栏运营商显示文字。\n\n" +
-                "2. 使用本模块前，请确认设备及 LSPosed 环境符合要求。\n\n" +
+                "2. 使用本模块前，请确认设备及模块环境符合要求。\n\n" +
                 "3. 修改系统显示行为可能产生兼容性问题。\n\n" +
-                "4. 涉及 Root、系统修改及模块加载的操作，请充分了解相关风险。\n\n" +
+                "4. 涉及系统修改及模块加载的操作，请充分了解相关风险。\n\n" +
                 "5. 请在合法、合规的范围内使用本项目。"
             )
             .setPositiveButton("我知道了", null)
             .show()
     }
 
-    // 打开网页
+    // =====================================
+    // 网页跳转
+    // =====================================
+
     private fun openUrl(url: String) {
 
         try {
@@ -707,7 +1066,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // 打开酷安
     private fun openCoolapk() {
 
         try {
@@ -725,5 +1083,18 @@ class MainActivity : Activity() {
                 "https://www.coolapk.com/u/37056523"
             )
         }
+    }
+
+    // =====================================
+    // 释放事件
+    // =====================================
+
+    override fun onDestroy() {
+
+        longPressRunnable?.let {
+            handler.removeCallbacks(it)
+        }
+
+        super.onDestroy()
     }
 }
