@@ -1,4 +1,6 @@
+
 package com.example.carrierhook
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -297,7 +299,7 @@ class MainActivity : Activity() {
                 dp(110)
             )
 
-            layoutParams = ScrollView.LayoutParams(
+            layoutParams = FrameLayout.LayoutParams(
                 -1,
                 -2
             )
@@ -320,7 +322,7 @@ class MainActivity : Activity() {
 
             hint = "输入卡1文字"
             textSize = 16f
-            singleLine = true
+            setSingleLine(true)
 
             setText(
                 sp.getString("custom_name_1", "")
@@ -357,7 +359,7 @@ class MainActivity : Activity() {
 
             hint = "输入卡2文字"
             textSize = 16f
-            singleLine = true
+            setSingleLine(true)
 
             setText(
                 sp.getString("custom_name_2", "")
@@ -467,7 +469,7 @@ class MainActivity : Activity() {
                 dp(110)
             )
 
-            layoutParams = ScrollView.LayoutParams(
+            layoutParams = FrameLayout.LayoutParams(
                 -1,
                 -2
             )
