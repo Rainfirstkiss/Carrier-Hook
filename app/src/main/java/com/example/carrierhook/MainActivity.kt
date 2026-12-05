@@ -3,11 +3,12 @@ package com.example.carrierhook
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
-import android.content.Intent
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -30,51 +31,74 @@ class MainActivity : Activity() {
         root.addView(homeView)
         root.addView(aboutView)
 
+        // 底部导航栏容器（高度按建议 64dp）
         val navContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             background = resources.getDrawable(R.drawable.bg_glass_pill, null)
             elevation = 20f * density
-            layoutParams = FrameLayout.LayoutParams((200 * density).toInt(), (55 * density).toInt()).apply {
+            layoutParams = FrameLayout.LayoutParams((220 * density).toInt(), (64 * density).toInt()).apply {
                 gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 bottomMargin = (35 * density).toInt()
             }
         }
 
-        navHome = createNavItem("首页", R.drawable.ic_launcher, true)
+        // 导航栏按钮（默认首页选中）
+        navHome = createNavItem("首页", android.R.drawable.ic_menu_myplaces)
         navHome.setOnClickListener { switchTab(0) }
-        navAbout = createNavItem("关于", android.R.drawable.ic_dialog_info, false)
+        
+        navAbout = createNavItem("关于", android.R.drawable.ic_menu_info_details)
         navAbout.setOnClickListener { switchTab(1) }
 
         navContainer.addView(navHome)
         navContainer.addView(navAbout)
         root.addView(navContainer)
         setContentView(root)
+
+        // 初始化选中状态
+        updateNavItem(navHome, true)
+        updateNavItem(navAbout, false)
     }
 
     private fun switchTab(index: Int) {
-        if (index == 0) {
-            homeView.visibility = View.VISIBLE; aboutView.visibility = View.GONE
-            navHome.background = resources.getDrawable(R.drawable.bg_selected_pill, null); navAbout.background = null
-        } else {
-            homeView.visibility = View.GONE; aboutView.visibility = View.VISIBLE
-            navHome.background = null; navAbout.background = resources.getDrawable(R.drawable.bg_selected_pill, null)
-        }
+        val homeSelected = index == 0
+        
+        homeView.visibility = if (homeSelected) View.VISIBLE else View.GONE
+        aboutView.visibility = if (homeSelected) View.GONE else View.VISIBLE
+
+        // 采纳 GPT 建议：切换背景的同时切换图标和文字颜色
+        updateNavItem(navHome, homeSelected)
+        updateNavItem(navAbout, !homeSelected)
     }
 
-    private fun createNavItem(text: String, iconRes: Int, isSelected: Boolean): LinearLayout {
+    private fun updateNavItem(item: LinearLayout, selected: Boolean) {
+        item.background = if (selected) {
+            resources.getDrawable(R.drawable.bg_selected_pill, null)
+        } else {
+            null
+        }
+
+        val icon = item.getChildAt(0) as ImageView
+        val label = item.getChildAt(1) as TextView
+
+        val tint = if (selected) Color.parseColor("#007AFF") else Color.parseColor("#222222")
+        icon.imageTintList = ColorStateList.valueOf(tint)
+        label.setTextColor(tint)
+    }
+
+    private fun createNavItem(text: String, iconRes: Int): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams((100 * density).toInt(), (55 * density).toInt())
-            if (isSelected) background = resources.getDrawable(R.drawable.bg_selected_pill, null)
+            layoutParams = LinearLayout.LayoutParams((110 * density).toInt(), (64 * density).toInt())
             
             addView(ImageView(this@MainActivity).apply {
                 setImageResource(iconRes)
-                layoutParams = LinearLayout.LayoutParams((20 * density).toInt(), (20 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams((22 * density).toInt(), (22 * density).toInt())
             })
             addView(TextView(this@MainActivity).apply {
-                this.text = text; textSize = 11f
-                setTextColor(Color.parseColor("#007AFF")); setPadding(0, (4 * density).toInt(), 0, 0)
+                this.text = text
+                textSize = 13f
+                setPadding(0, (4 * density).toInt(), 0, 0)
             })
         }
     }
@@ -87,36 +111,48 @@ class MainActivity : Activity() {
         
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setPadding((40 * density).toInt(), (150 * density).toInt(), (40 * density).toInt(), (200 * density).toInt())
+            setPadding((35 * density).toInt(), (150 * density).toInt(), (35 * density).toInt(), (200 * density).toInt())
         }
 
         layout.addView(TextView(this@MainActivity).apply {
-            text = "Carrier Hook"; textSize = 30f
+            text = "Carrier Hook"; textSize = 34f
             typeface = Typeface.create("cursive", Typeface.ITALIC)
-            setTextColor(Color.parseColor("#007AFF")); setPadding(0, 0, 0, (60 * density).toInt())
+            setTextColor(Color.parseColor("#007AFF")); setPadding(0, 0, 0, (70 * density).toInt())
         })
 
         val sp = getSharedPreferences("config", Context.MODE_PRIVATE)
         
+        // 输入框（采纳建议：高度 58dp，单行，字号 16）
         val et1 = EditText(this@MainActivity).apply {
             hint = "输入卡1文字"
             setText(sp.getString("custom_name_1", ""))
-            setBackgroundColor(Color.WHITE)
-            setPadding((15 * density).toInt(), (15 * density).toInt(), (15 * density).toInt(), (15 * density).toInt())
-            layoutParams = LinearLayout.LayoutParams(-1, (50 * density).toInt())
+            background = resources.getDrawable(R.drawable.bg_input_rounded, null)
+            setPadding((20 * density).toInt(), 0, (20 * density).toInt(), 0)
+            elevation = 4f * density
+            textSize = 16f
+            isSingleLine = true
+            layoutParams = LinearLayout.LayoutParams(-1, (58 * density).toInt())
         }
+        
         val et2 = EditText(this@MainActivity).apply {
             hint = "输入卡2文字"
             setText(sp.getString("custom_name_2", ""))
-            setBackgroundColor(Color.WHITE)
-            setPadding((15 * density).toInt(), (15 * density).toInt(), (15 * density).toInt(), (15 * density).toInt())
-            layoutParams = LinearLayout.LayoutParams(-1, (50 * density).toInt()).apply { topMargin = (20 * density).toInt() }
+            background = resources.getDrawable(R.drawable.bg_input_rounded, null)
+            setPadding((20 * density).toInt(), 0, (20 * density).toInt(), 0)
+            elevation = 4f * density
+            textSize = 16f
+            isSingleLine = true
+            layoutParams = LinearLayout.LayoutParams(-1, (58 * density).toInt()).apply { topMargin = (20 * density).toInt() }
         }
         layout.addView(et1); layout.addView(et2)
 
         layout.addView(Button(this@MainActivity).apply {
-            text = "保存配置"; setBackgroundColor(Color.parseColor("#007AFF")); setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(-1, (50 * density).toInt()).apply { topMargin = (40 * density).toInt() }
+            text = "保存配置"; 
+            background = resources.getDrawable(R.drawable.bg_button_rounded, null)
+            setTextColor(Color.WHITE)
+            elevation = 6f * density 
+            textSize = 16f
+            layoutParams = LinearLayout.LayoutParams(-1, (58 * density).toInt()).apply { topMargin = (40 * density).toInt() }
             setOnClickListener {
                 sp.edit().putString("custom_name_1", et1.text.toString())
                     .putString("custom_name_2", et2.text.toString()).apply()
@@ -130,9 +166,7 @@ class MainActivity : Activity() {
                         "2. 在 root管理器中执行软重启。\n\n" +
                         "注意：配置保存成功不代表 Hook 已成功读取配置。"
                     )
-                    .setPositiveButton("我知道了") { dialog, _ ->
-                        dialog.dismiss()
-                    }
+                    .setPositiveButton("我知道了") { dialog, _ -> dialog.dismiss() }
                     .show()
             }
         })
