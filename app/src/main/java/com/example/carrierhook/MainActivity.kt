@@ -5,39 +5,48 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+// 🔥 引入 Kyant0 玻璃库的相关类
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
-        // 设置沉浸式状态栏 (简单处理)
         window.statusBarColor = android.graphics.Color.parseColor("#F5F3EF")
         window.navigationBarColor = android.graphics.Color.parseColor("#F5F3EF")
 
@@ -51,20 +60,24 @@ class MainActivity : ComponentActivity() {
 fun CarrierHookApp() {
     val context = LocalContext.current
     val sp = remember { context.getSharedPreferences("config", Context.MODE_PRIVATE) }
-
-    // 状态：当前选中的 Tab (0 首页, 1 关于)
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    // 提取界面主题色
-    val bgColor = Color(0xFFF5F3EF) // 原代码背景色
-    val primaryBlue = Color(0xFF438FE5) // 原代码蓝色
+    val bgColor = Color(0xFFF5F3EF)
+    
+    // 🔥 创建玻璃背景捕获器
+    val backdrop = rememberLayerBackdrop(
+        onDraw = {
+            drawRect(bgColor)
+        }
+    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
+            // 🔥 将整个页面作为玻璃折射的源
+            .layerBackdrop(backdrop)
     ) {
-        // 根据选中的 Tab 切换页面
         if (selectedTab == 0) {
             HomeScreen(sp)
         } else {
@@ -73,6 +86,7 @@ fun CarrierHookApp() {
 
         // 底部导航栏
         LiquidGlassBottomNav(
+            backdrop = backdrop, // 🔥 传入 backdrop
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 32.dp),
@@ -87,7 +101,6 @@ fun HomeScreen(sp: android.content.SharedPreferences) {
     val context = LocalContext.current
     val primaryBlue = Color(0xFF438FE5)
 
-    // 读取保存的配置
     var text1 by remember { mutableStateOf(sp.getString("custom_name_1", "") ?: "") }
     var text2 by remember { mutableStateOf(sp.getString("custom_name_2", "") ?: "") }
 
@@ -117,7 +130,6 @@ fun HomeScreen(sp: android.content.SharedPreferences) {
 
         Button(
             onClick = {
-                // 写入保存逻辑
                 sp.edit()
                     .putString("custom_name_1", text1)
                     .putString("custom_name_2", text2)
@@ -132,8 +144,8 @@ fun HomeScreen(sp: android.content.SharedPreferences) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp),
-            shape = RoundedCornerShape(20.dp), // 贴近原代码的 20dp 圆角
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1685F9)) // 原代码保存按钮色
+            shape = RoundedCornerShape(20.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1685F9))
         ) {
             Text(text = "保存配置", fontSize = 16.sp, color = Color.White)
         }
@@ -162,7 +174,6 @@ fun AboutScreen() {
 
         Spacer(modifier = Modifier.height(40.dp))
 
-        // 这里简化了，用普通的 Column 替代原代码的复杂 Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -175,7 +186,8 @@ fun AboutScreen() {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Rainfirstkiss/CarrierChanger")))
                 } catch (e: Exception) { }
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            // 注意：为了防报错，把 HorizontalDivider 改成了兼容性更好的 Divider
+            Divider(modifier = Modifier.padding(vertical = 8.dp), color = Color.LightGray.copy(alpha = 0.5f))
             
             AboutItem("酷安主页", "37056523 · 作者主页") {
                 try {
@@ -186,7 +198,7 @@ fun AboutScreen() {
                     } catch (e: Exception) { }
                 }
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            Divider(modifier = Modifier.padding(vertical = 8.dp), color = Color.LightGray.copy(alpha = 0.5f))
             
             AboutItem("免责声明", "查看使用须知") {
                 AlertDialog.Builder(context)
@@ -216,8 +228,6 @@ fun AboutItem(title: String, subtitle: String, onClick: () -> Unit) {
     }
 }
 
-// ---------------- 下面是底栏和输入框组件 ----------------
-
 @Composable
 fun CustomInputField(placeholder: String, value: String, onValueChange: (String) -> Unit) {
     OutlinedTextField(
@@ -238,75 +248,152 @@ fun CustomInputField(placeholder: String, value: String, onValueChange: (String)
     )
 }
 
+// 🔥 终极版液态玻璃底栏（支持滑动、折射、跟随手势）
 @Composable
 fun LiquidGlassBottomNav(
+    backdrop: com.kyant.backdrop.Backdrop, // 接收背景源
     modifier: Modifier = Modifier,
     selectedTab: Int,
     onTabSelected: (Int) -> Unit
 ) {
-    val items = listOf("首页", "关于")
-    val icons = listOf("🏠", "❓") // 用 Emoji 替代了原代码的 Drawable
+    // 只保留两个选项
+    val items = listOf(
+        "首页" to Icons.Outlined.Home,
+        "关于" to Icons.Outlined.Info
+    )
+    val tabsCount = items.size
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
 
-    Row(
+    val dragOffset = remember { Animatable(selectedTab.toFloat()) }
+    var tabWidthPx by remember { mutableFloatStateOf(0f) }
+    val pillShape = RoundedCornerShape(40.dp)
+
+    // 同步点击切换时的动画
+    LaunchedEffect(selectedTab) {
+        dragOffset.animateTo(selectedTab.toFloat())
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .width(240.dp)
-            .height(68.dp) // 对齐原代码高度
-            .clip(RoundedCornerShape(40.dp)) // 对齐原代码圆角
-            .blur(16.dp)
-            .background(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.8f),
-                        Color.White.copy(alpha = 0.5f)
+            .height(72.dp)
+            .onGloballyPositioned { layoutCoordinates ->
+                tabWidthPx = layoutCoordinates.size.width.toFloat() / tabsCount
+            }
+    ) {
+        // 1. 底层：导航栏底盘 (半透明磨砂)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(pillShape)
+                .background(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.7f),
+                            Color.White.copy(alpha = 0.4f)
+                        )
                     )
                 )
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.9f),
-                        Color.Transparent
-                    )
-                ),
-                shape = RoundedCornerShape(40.dp)
-            )
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        items.forEachIndexed { index, title ->
-            val isSelected = selectedTab == index
-            val scale by animateFloatAsState(if (isSelected) 1.05f else 1f, label = "scale")
-            val indicatorAlpha by animateFloatAsState(if (isSelected) 0.3f else 0f, label = "indicator")
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.8f), Color.Transparent)
+                    ),
+                    shape = pillShape
+                )
+        )
 
+        // 2. 中层：滑动的液态玻璃 (核心特效)
+        if (tabWidthPx > 0f) {
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .width(with(density) { tabWidthPx.toDp() })
                     .fillMaxHeight()
-                    .scale(scale)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onTabSelected(index) },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.8f)
-                        .fillMaxHeight(0.7f)
-                        .clip(CircleShape)
-                        .background(Color(0xFF438FE5).copy(alpha = indicatorAlpha))
+                    .graphicsLayer {
+                        translationX = dragOffset.value * tabWidthPx
+                    }
+                    .clip(pillShape)
+                    // 应用玻璃折射、模糊、增亮
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { pillShape },
+                        effects = {
+                            blur(16.dp.toPx())
+                            lens(
+                                refractionHeight = 20.dp.toPx(), 
+                                refractionAmount = 30.dp.toPx()
+                            )
+                            vibrancy()
+                        }
+                    )
+                    .background(Color.White.copy(alpha = 0.1f)) // 极淡的底色
+            )
+        }
+
+        // 3. 顶层：文字和图标 (清晰可见)
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { scope.launch { dragOffset.stop() } },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val newValue = (dragOffset.value + dragAmount / tabWidthPx)
+                                .coerceIn(0f, (tabsCount - 1).toFloat())
+                            scope.launch { dragOffset.snapTo(newValue) }
+                        },
+                        onDragEnd = {
+                            val targetIndex = dragOffset.value.roundToInt().coerceIn(0, tabsCount - 1)
+                            onTabSelected(targetIndex)
+                            scope.launch { dragOffset.animateTo(targetIndex.toFloat()) }
+                        }
+                    )
+                },
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEachIndexed { index, item ->
+                val isSelected = selectedTab == index
+                val title = item.first
+                val icon = item.second
+
+                // 文字缩放动画
+                val scale by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0.95f, 
+                    label = "scale"
                 )
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(text = icons[index], fontSize = 20.sp)
-                    Text(
-                        text = title,
-                        fontSize = 12.sp,
-                        color = if (isSelected) Color(0xFF438FE5) else Color.Gray,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                    )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .scale(scale)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            onTabSelected(index)
+                            scope.launch { dragOffset.animateTo(index.toFloat()) }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = if (isSelected) Color(0xFF333333) else Color.Gray,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = title,
+                            fontSize = 12.sp,
+                            color = if (isSelected) Color(0xFF333333) else Color.Gray,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
                 }
             }
         }
